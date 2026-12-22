@@ -1,5 +1,5 @@
 name: Create GCS Bucket
-
+#
 on:
   workflow_dispatch:
     inputs:
@@ -15,8 +15,8 @@ on:
         required: true
         type: choice
         options:
-          - dev
-          - test
+          - DEV
+          - TEST
 
 permissions:
   contents: read
@@ -25,6 +25,7 @@ permissions:
 jobs:
   terraform:
     runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
     defaults:
       run:
         working-directory: ./terraform
@@ -43,6 +44,9 @@ jobs:
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
 
+      - name: Set lowercase environment for Terraform
+        run: echo "TF_ENV=$(echo '${{ inputs.environment }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_ENV"
+
       - name: Terraform Init
         run: terraform init
 
@@ -51,11 +55,11 @@ jobs:
           terraform plan \
             -var="project_id=${{ vars.GCP_PROJECT_ID }}" \
             -var="region=${{ inputs.region }}" \
-            -var="environment=${{ inputs.environment }}"
+            -var="environment=${TF_ENV}"
 
       - name: Terraform Apply
         run: |
           terraform apply -auto-approve \
             -var="project_id=${{ vars.GCP_PROJECT_ID }}" \
             -var="region=${{ inputs.region }}" \
-            -var="environment=${{ inputs.environment }}"
+            -var="environment=${TF_ENV}"
