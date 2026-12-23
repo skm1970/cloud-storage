@@ -1,0 +1,107 @@
+name: Destroy Terraform Resources
+
+on:
+  workflow_dispatch:
+    inputs:
+      region:
+        description: 'Select GCP Region'
+        required: true
+        type: choice
+        options:
+          - us-central1
+          - us-east1
+      environment:
+        description: 'Select Environment'
+        required: true
+        type: choice
+        options:
+          - dev
+          - test
+          - prod
+      stack:
+        description: 'Select stack to destroy'
+        required: true
+        type: choice
+        default: all
+        options:
+          - all
+          - ilb
+          - gcs-bucket
+      force_destroy_bucket:
+        description: 'Empty GCS app bucket objects before destroying it'
+        required: false
+        type: boolean
+        default: false
+      confirm_destroy:
+        description: 'Type DESTROY to confirm deleting existing GCP resources'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write # Required for Workload Identity Federation OIDC
+
+concurrency:
+  group: destroy-${{ inputs.environment }}-${{ inputs.region }}
+  cancel-in-progress: false
+
+jobs:
+  destroy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+      ILB_DOMAIN_NAME: ${{ vars.ILB_DOMAIN_NAME }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Validate confirmation and required variables
+        run: |
+          if [ "${{ inputs.confirm_destroy }}" != "DESTROY" ]; then
+            echo "::error::Confirmation failed. Type DESTROY exactly in confirm_destroy to proceed."
+            exit 1
+          fi
+          missing=0
+          for var_name in GCP_PROJECT_ID TF_STATE_BUCKET; do
+            if [ -z "${!var_name}" ]; then
+              echo "::error::Required GitHub variable ${var_name} is not set for environment '${{ inputs.environment }}'."
+              missing=1
+            fi
+          done
+          if [ "${missing}" -ne 0 ]; then
+            exit 1
+          fi
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Setup Cloud SDK
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4
+
+      - name: Destroy existing Terraform resources
+        run: |
+          chmod +x scripts/destroy.sh
+          extra_args=()
+          if [ "${{ inputs.force_destroy_bucket }}" = "true" ]; then
+            extra_args+=(--force-destroy-bucket)
+          fi
+          ./scripts/destroy.sh \
+            --project-id "${GCP_PROJECT_ID}" \
+            --state-bucket "${TF_STATE_BUCKET}" \
+            --environment "${{ inputs.environment }}" \
+            --region "${{ inputs.region }}" \
+            --stack "${{ inputs.stack }}" \
+            --domain-name "${ILB_DOMAIN_NAME}" \
+            --yes \
+            "${extra_args[@]}"

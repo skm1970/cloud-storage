@@ -20,3 +20,9 @@ variable "environment" {
     error_message = "Environment must be one of: dev, test, prod."
   }
 }
+
+variable "force_destroy" {
+  description = "Allow deleting non-empty bucket objects when destroying the bucket"
+  type        = bool
+  default     = false
+}
