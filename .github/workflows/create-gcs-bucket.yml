@@ -18,19 +18,41 @@ on:
           - dev
           - test
           - prod
+      action:
+        description: 'Terraform action to execute'
+        required: true
+        type: choice
+        default: apply
+        options:
+          - apply
+          - plan
+  workflow_call:
+    inputs:
+      region:
+        description: 'GCP Region'
+        required: true
+        type: string
+      environment:
+        description: 'Deployment Environment (dev, test, prod)'
+        required: true
+        type: string
+      action:
+        description: 'Terraform action to execute (apply or plan)'
+        required: false
+        type: string
+        default: apply
 
 permissions:
   contents: read
   id-token: write # Required for Workload Identity Federation OIDC
 
-concurrency:
-  group: gcs-bucket-${{ inputs.environment }}-${{ inputs.region }}
-  cancel-in-progress: false
-
 jobs:
   terraform:
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
+    concurrency:
+      group: gcs-bucket-${{ inputs.environment }}-${{ inputs.region }}
+      cancel-in-progress: false
     defaults:
       run:
         working-directory: ./terraform
@@ -70,4 +92,5 @@ jobs:
             -var="environment=${{ inputs.environment }}"
 
       - name: Terraform Apply
+        if: inputs.action == 'apply'
         run: terraform apply -auto-approve tfplan

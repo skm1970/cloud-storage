@@ -34,19 +34,38 @@ on:
         options:
           - ACCEPT_AUTOMATIC
           - ACCEPT_MANUAL
+  workflow_call:
+    inputs:
+      region:
+        description: 'GCP Region'
+        required: true
+        type: string
+      environment:
+        description: 'Deployment Environment (dev, test, prod)'
+        required: true
+        type: string
+      action:
+        description: 'Terraform action to execute (apply or plan)'
+        required: false
+        type: string
+        default: apply
+      psc_connection_preference:
+        description: 'PSC Service Attachment connection preference'
+        required: false
+        type: string
+        default: ACCEPT_AUTOMATIC
 
 permissions:
   contents: read
   id-token: write # Required for Workload Identity Federation OIDC
 
-concurrency:
-  group: ilb-${{ inputs.environment }}-${{ inputs.region }}
-  cancel-in-progress: false
-
 jobs:
   terraform-ilb:
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
+    concurrency:
+      group: ilb-${{ inputs.environment }}-${{ inputs.region }}
+      cancel-in-progress: false
     defaults:
       run:
         working-directory: ./terraform-ilb
@@ -73,7 +92,7 @@ jobs:
             fi
           done
           if [ "${missing}" -ne 0 ]; then
-            echo "::error::Set GCP_PROJECT_ID, GCP_WIF_PROVIDER, GCP_SERVICE_ACCOUNT, TF_STATE_BUCKET, and ILB_DOMAIN_NAME in repository Actions variables."
+            echo "::error::Set GCP_PROJECT_ID, GCP_WIF_PROVIDER, GCP_SERVICE_ACCOUNT, TF_STATE_BUCKET, and ILB_DOMAIN_NAME in GitHub environment '${{ inputs.environment }}' (or repository) Actions variables."
             exit 1
           fi
 

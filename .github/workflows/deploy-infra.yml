@@ -1,0 +1,63 @@
+name: Deploy Infrastructure
+
+on:
+  workflow_dispatch:
+    inputs:
+      region:
+        description: 'Select GCP Region'
+        required: true
+        type: choice
+        options:
+          - us-central1
+          - us-east1
+      environment:
+        description: 'Select Environment'
+        required: true
+        type: choice
+        options:
+          - dev
+          - test
+          - prod
+      action:
+        description: 'Terraform action to execute'
+        required: true
+        type: choice
+        default: apply
+        options:
+          - apply
+          - plan
+      psc_connection_preference:
+        description: 'PSC Service Attachment connection preference'
+        required: true
+        type: choice
+        default: ACCEPT_AUTOMATIC
+        options:
+          - ACCEPT_AUTOMATIC
+          - ACCEPT_MANUAL
+
+permissions:
+  contents: read
+  id-token: write # Required for Workload Identity Federation OIDC
+
+concurrency:
+  group: deploy-infra-${{ inputs.environment }}-${{ inputs.region }}
+  cancel-in-progress: false
+
+jobs:
+  create-gcs-bucket:
+    name: Create GCS Bucket
+    uses: ./.github/workflows/create-gcs-bucket.yml
+    with:
+      region: ${{ inputs.region }}
+      environment: ${{ inputs.environment }}
+      action: ${{ inputs.action }}
+
+  create-ilb:
+    name: Create Internal ALB, CAS Cert & PSC
+    needs: create-gcs-bucket
+    uses: ./.github/workflows/create-ilb.yml
+    with:
+      region: ${{ inputs.region }}
+      environment: ${{ inputs.environment }}
+      action: ${{ inputs.action }}
+      psc_connection_preference: ${{ inputs.psc_connection_preference }}
