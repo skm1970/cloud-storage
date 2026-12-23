@@ -1,0 +1,33 @@
+# Example variables for local runs:
+#   terraform init -backend-config="bucket=kms-lab-projects-tf-state" -backend-config="prefix=ilb/dev/us-central1"
+#   terraform plan -var-file="terraform.tfvars"
+
+project_id  = "kms-lab-projects"
+region      = "us-central1"
+environment = "dev"
+domain_name = "app.internal.example.com"
+
+# --- Optional: reuse existing VPC and subnets instead of creating new ones ---
+# create_network                  = false
+# existing_network_name           = "my-vpc"
+# existing_ilb_subnet_name        = "my-ilb-subnet"
+# existing_proxy_only_subnet_name = "my-proxy-only-subnet"
+# existing_psc_nat_subnet_name    = "my-psc-nat-subnet"
+
+# --- Optional: reuse an existing CAS CA pool ---
+# create_ca_pool      = false
+# existing_ca_pool_id = "projects/kms-lab-projects/locations/us-central1/caPools/my-ca-pool"
+
+# --- Optional: attach an existing backend Instance Group or NEG ---
+# backend_group    = "https://www.googleapis.com/compute/v1/projects/kms-lab-projects/regions/us-central1/instanceGroups/my-mig"
+# backend_protocol = "HTTP"
+# backend_port     = 8080
+
+# --- Optional: restrict PSC consumers manually ---
+# psc_connection_preference = "ACCEPT_MANUAL"
+# psc_consumer_accept_lists = [
+#   {
+#     project_id_or_num = "consumer-project-id"
+#     connection_limit  = 10
+#   }
+# ]

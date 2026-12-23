@@ -6,6 +6,9 @@ terraform {
       version = "~> 8.12"
     }
   }
+
+  # Remote backend configured at init time via -backend-config flags
+  backend "gcs" {}
 }
 
 provider "google" {

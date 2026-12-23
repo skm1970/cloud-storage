@@ -1,0 +1,7 @@
+# Example variables for local runs:
+#   terraform init -backend-config="bucket=kms-lab-projects-tf-state" -backend-config="prefix=gcs-bucket/dev/us-central1"
+#   terraform plan -var-file="terraform.tfvars"
+
+project_id  = "kms-lab-projects"
+region      = "us-central1"
+environment = "dev"

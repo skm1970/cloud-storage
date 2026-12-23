@@ -1,0 +1,115 @@
+name: Create Internal ALB with CAS Cert and PSC Service Attachment
+
+on:
+  workflow_dispatch:
+    inputs:
+      region:
+        description: 'Select GCP Region'
+        required: true
+        type: choice
+        options:
+          - us-central1
+          - us-east1
+      environment:
+        description: 'Select Environment'
+        required: true
+        type: choice
+        options:
+          - dev
+          - test
+          - prod
+      action:
+        description: 'Terraform action to execute'
+        required: true
+        type: choice
+        default: apply
+        options:
+          - apply
+          - plan
+      psc_connection_preference:
+        description: 'PSC Service Attachment connection preference'
+        required: true
+        type: choice
+        default: ACCEPT_AUTOMATIC
+        options:
+          - ACCEPT_AUTOMATIC
+          - ACCEPT_MANUAL
+
+permissions:
+  contents: read
+  id-token: write # Required for Workload Identity Federation OIDC
+
+concurrency:
+  group: ilb-${{ inputs.environment }}-${{ inputs.region }}
+  cancel-in-progress: false
+
+jobs:
+  terraform-ilb:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./terraform-ilb
+
+    env:
+      TF_VAR_project_id: ${{ vars.GCP_PROJECT_ID }}
+      TF_VAR_region: ${{ inputs.region }}
+      TF_VAR_environment: ${{ inputs.environment }}
+      TF_VAR_domain_name: ${{ vars.ILB_DOMAIN_NAME }}
+      TF_VAR_psc_connection_preference: ${{ inputs.psc_connection_preference }}
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate required GitHub variables
+        run: |
+          missing=0
+          for var_name in TF_VAR_project_id TF_VAR_domain_name TF_STATE_BUCKET; do
+            if [ -z "${!var_name}" ]; then
+              echo "::error::Required GitHub variable for ${var_name} is not set."
+              missing=1
+            fi
+          done
+          if [ "${missing}" -ne 0 ]; then
+            echo "::error::Set GCP_PROJECT_ID, GCP_WIF_PROVIDER, GCP_SERVICE_ACCOUNT, TF_STATE_BUCKET, and ILB_DOMAIN_NAME in repository Actions variables."
+            exit 1
+          fi
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: ${{ vars.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Terraform Init
+        run: |
+          terraform init \
+            -backend-config="bucket=${TF_STATE_BUCKET}" \
+            -backend-config="prefix=ilb/${{ inputs.environment }}/${{ inputs.region }}"
+
+      - name: Terraform Validate
+        run: terraform validate
+
+      - name: Terraform Plan
+        run: terraform plan -out=tfplan
+
+      - name: Terraform Apply
+        if: inputs.action == 'apply'
+        run: terraform apply -auto-approve tfplan
+
+      - name: Publish outputs to step summary
+        if: inputs.action == 'apply'
+        run: |
+          {
+            echo "### Internal ALB Deployment Outputs (${{ inputs.environment }} / ${{ inputs.region }})"
+            echo "- **Domain (CAS SSL Cert):** \`${TF_VAR_domain_name}\`"
+            echo "- **ILB Internal IP:** \`$(terraform output -raw ilb_ip_address)\`"
+            echo "- **PSC Service Attachment URI:** \`$(terraform output -raw service_attachment_uri)\`"
+            echo "- **Certificate Manager Cert ID:** \`$(terraform output -raw certificate_id)\`"
+            echo "- **CAS CA Pool ID:** \`$(terraform output -raw ca_pool_id)\`"
+          } >> "$GITHUB_STEP_SUMMARY"
